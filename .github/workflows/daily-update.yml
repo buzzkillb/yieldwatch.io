@@ -9,6 +9,12 @@ on:
     - cron: '45 19 * * 1-5' # 3:45pm EDT / 2:45pm EST
     - cron: '45 20 * * 1-5' # 4:45pm EDT / 3:45pm EST
     - cron: '45 21 * * 1-5' # 5:45pm EDT / 4:45pm EST
+    # Fallback attempts. GitHub's scheduler can delay or drop runs during high
+    # load, which has left the site a day stale. Retry later in the ET evening;
+    # the script is idempotent and exits without committing when nothing is new.
+    # 00:45/02:45 UTC are still the previous ET business day.
+    - cron: '45 22 * * 1-5' # 5:45pm EDT / 4:45pm EST
+    - cron: '45 0,2 * * 2-6' # 7:45pm and 9:45pm EDT / 6:45pm and 8:45pm EST
   workflow_dispatch:
 
 permissions:
@@ -67,6 +73,12 @@ jobs:
           done
           echo "Could not push after 3 attempts" >&2
           exit 1
+
+      # Fails loudly (and notifies the repo owner) if Treasury has published a
+      # newer day than the site contains. This catches silently dropped runs
+      # instead of letting the data sit stale until someone notices.
+      - name: Verify site data is current
+        run: bun site/scripts/check-freshness.ts
 
       - name: Fail if summary generation failed
         if: steps.generate.outcome == 'failure'
